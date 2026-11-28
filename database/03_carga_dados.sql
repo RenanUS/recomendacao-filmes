@@ -1,0 +1,137 @@
+SET NAMES utf8mb4;
+
+USE sistema_recomendacao_filmes;
+
+-- 1. USUÁRIOS (inclui usuários ativos, usuário novo sem avaliações e 1 admin)
+INSERT INTO usuario (id, nome, email, senha_hash, perfil) VALUES
+  (1, 'Ana Clara',     'ana.clara@email.com',     '$2b$12$hashExemploAna1234567890',     'USUARIO'),
+  (2, 'Lucas Mendes',  'lucas.mendes@email.com',  '$2b$12$hashExemploLucas123456789',    'USUARIO'),
+  (3, 'Mariana Costa', 'mariana.costa@email.com', '$2b$12$hashExemploMariana1234567',    'USUARIO'),
+  (4, 'Pedro Rocha',   'pedro.rocha@email.com',   '$2b$12$hashExemploPedro123456789',    'USUARIO'),
+  (5, 'Sofia Almeida', 'sofia.almeida@email.com', '$2b$12$hashExemploSofia123456789',    'USUARIO'),
+  (6, 'Admin Sistema', 'admin@recomendacao.com',  '$2b$12$hashExemploAdmin123456789',    'ADMIN');
+
+-- 2. DIRETORES
+INSERT INTO diretor (id, nome) VALUES
+  (1, 'Christopher Nolan'),
+  (2, 'Denis Villeneuve'),
+  (3, 'Bong Joon-ho'),
+  (4, 'Greta Gerwig'),
+  (5, 'Fernando Meirelles'),
+  (6, 'Hayao Miyazaki');
+
+-- 3. CLASSIFICAÇÕES INDICATIVAS
+INSERT INTO classificacao (id, descricao, idade_minima) VALUES
+  (1, 'Livre',   0),
+  (2, '10 anos', 10),
+  (3, '12 anos', 12),
+  (4, '14 anos', 14),
+  (5, '16 anos', 16),
+  (6, '18 anos', 18);
+
+-- 4. PREMIAÇÕES
+INSERT INTO premiacao (id, nome) VALUES
+  (1, 'Oscar'),
+  (2, 'Globo de Ouro'),
+  (3, 'Festival de Cannes'),
+  (4, 'BAFTA');
+
+-- 5. GÊNEROS (inclui 1 gênero inativo para testar RN10)
+INSERT INTO genero (id, nome, ativo) VALUES
+  (1, 'Ficção Científica', TRUE),
+  (2, 'Drama',             TRUE),
+  (3, 'Suspense',          TRUE),
+  (4, 'Ação',              TRUE),
+  (5, 'Animação',          TRUE),
+  (6, 'Comédia',           TRUE),
+  (7, 'Documentário',      FALSE);
+
+-- 6. PROTAGONISTAS
+INSERT INTO protagonista (id, nome) VALUES
+  (1, 'Cillian Murphy'),
+  (2, 'Timothée Chalamet'),
+  (3, 'Song Kang-ho'),
+  (4, 'Margot Robbie'),
+  (5, 'Alexandre Rodrigues'),
+  (6, 'Matthew McConaughey'),
+  (7, 'Leonardo DiCaprio');
+
+-- 7. FILMES (inclui filme com diretor NULL e filme inativo)
+INSERT INTO filme (id, titulo, ano, duracao_min, sinopse, ativo, diretor_id, classificacao_id) VALUES
+  (1, 'Interestelar',            2014, 169, 'Exploradores viajam através de um buraco de minhoca no espaço.',     TRUE,  1,    3),
+  (2, 'Oppenheimer',             2023, 180, 'A história do físico J. Robert Oppenheimer e do Projeto Manhattan.', TRUE,  1,    5),
+  (3, 'Duna: Parte Dois',        2024, 166, 'Paul Atreides se une aos Fremen em busca de vingança em Arrakis.',   TRUE,  2,    4),
+  (4, 'Parasita',                2019, 132, 'Uma família desempregada se infiltra na casa de uma família rica.',  TRUE,  3,    5),
+  (5, 'Cidade de Deus',          2002, 130, 'O crescimento do crime organizado na Cidade de Deus, Rio de Janeiro.', TRUE,  5,    6),
+  (6, 'A Viagem de Chihiro',     2001, 125, 'Uma garota entra em um mundo mágico governado por espíritos.',       TRUE,  6,    1),
+  (7, 'Barbie',                  2023, 114, 'Barbie parte para o mundo real após uma crise existencial.',         TRUE,  4,    3),
+  (8, 'A Origem',                2010, 148, 'Um ladrão invade os sonhos das pessoas para implantar ideias.',      TRUE,  1,    4),
+  (9, 'Curta Experimental',      2025,  45, 'Obra independente sem diretor creditado no catálogo.',               TRUE,  NULL, 2),
+  (10,'Catálogo Antigo Inativo', 1998, 102, 'Filme desativado administrativamente.',                              FALSE, NULL, 3);
+
+-- 8. FILME_GENERO (RN04: todo filme possui ao menos 1 gênero)
+INSERT INTO filme_genero (filme_id, genero_id) VALUES
+  (1, 1), (1, 2),
+  (2, 2), (2, 3),
+  (3, 1), (3, 4),
+  (4, 2), (4, 3),
+  (5, 2), (5, 4),
+  (6, 5),
+  (7, 6),
+  (8, 1), (8, 3), (8, 4),
+  (9, 2),
+  (10, 6);
+
+-- 9. FILME_PROTAGONISTA
+INSERT INTO filme_protagonista (filme_id, protagonista_id) VALUES
+  (1, 6), -- Interestelar / Matthew McConaughey
+  (2, 1), -- Oppenheimer / Cillian Murphy
+  (3, 2), -- Duna 2 / Timothée Chalamet
+  (4, 3), -- Parasita / Song Kang-ho
+  (5, 5), -- Cidade de Deus / Alexandre Rodrigues
+  (7, 4), -- Barbie / Margot Robbie
+  (8, 7); -- A Origem / Leonardo DiCaprio
+
+-- 10. INDICAÇÕES (testa protagonista preenchido e protagonista NULL)
+INSERT INTO indicacao (filme_id, premiacao_id, protagonista_id, ano, categoria, venceu) VALUES
+  (2, 1, 1,    2024, 'Melhor Ator',    TRUE),
+  (2, 1, NULL, 2024, 'Melhor Filme',   TRUE),
+  (4, 1, NULL, 2020, 'Melhor Filme',   TRUE),
+  (4, 3, NULL, 2019, 'Palma de Ouro',  TRUE),
+  (3, 1, 2,    2025, 'Melhor Ator',    FALSE),
+  (5, 1, NULL, 2004, 'Melhor Direção', FALSE),
+  (6, 1, NULL, 2003, 'Melhor Animação',TRUE);
+
+-- 11. AVALIAÇÕES
+-- Ana (1), Lucas (2) e Mariana (3) avaliaram os filmes 1, 2 e 4 (3 em comum -> RN07).
+-- Lucas e Mariana também avaliaram bem os filmes 3, 5 e 6, que Ana ainda não viu.
+-- Filmes 8 e 9 ficam sem avaliações (Relatório 5).
+INSERT INTO avaliacao (usuario_id, filme_id, nota) VALUES
+  -- Ana Clara (id 1)
+  (1, 1, 5),
+  (1, 2, 5),
+  (1, 4, 4),
+  -- Lucas Mendes (id 2)
+  (2, 1, 5),
+  (2, 2, 4),
+  (2, 4, 5),
+  (2, 3, 5),
+  (2, 6, 5),
+  -- Mariana Costa (id 3)
+  (3, 1, 4),
+  (3, 2, 5),
+  (3, 4, 5),
+  (3, 3, 4),
+  (3, 5, 5),
+  -- Pedro Rocha (id 4)
+  (4, 1, 4),
+  (4, 3, 4),
+  (4, 5, 4),
+  (4, 7, 3);
+
+-- 12. REDE SOCIAL (SEGUE)
+INSERT INTO segue (seguidor_id, seguido_id) VALUES
+  (1, 2),
+  (1, 3),
+  (2, 1),
+  (4, 2);
