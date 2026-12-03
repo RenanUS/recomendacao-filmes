@@ -28,7 +28,7 @@ recomendacao-filmes/
 
 ---
 
-## 🗄️ 1. Configuração do Banco de Dados (PostgreSQL)
+##  1. Configuração do Banco de Dados (PostgreSQL)
 
 No terminal (**PowerShell**), na raiz do projeto (`recomendacao-filmes`), defina a senha do usuário `postgres`, crie o banco de dados com codificação UTF-8 e execute os scripts SQL na ordem:
 
@@ -43,7 +43,7 @@ psql -U postgres -d sistema_recomendacao_filmes -f database\03_carga_dados.sql
 
 ---
 
-## 🐍 2. Configuração do Ambiente Python
+##  2. Configuração do Ambiente Python
 
 Crie o ambiente virtual, ative-o e instale as dependências listadas em `requirements.txt`:
 
@@ -55,7 +55,7 @@ python -m pip install -r requirements.txt
 
 ---
 
-## 🚀 3. Carga em Escala e Execução da Aplicação
+##  3. Carga em Escala e Execução da Aplicação
 
 Com o ambiente virtual ativado e a variável `PGPASSWORD` definida na sessão atual:
 
@@ -73,7 +73,7 @@ A aplicação ficará acessível no navegador em `http://localhost:8501`.
 
 ---
 
-## 🔐 Variáveis de Ambiente de Conexão (`db.py`)
+##  Variáveis de Ambiente de Conexão (`db.py`)
 
 A camada de acesso a dados utiliza os valores padrão abaixo caso nenhuma variável seja sobrescrita no ambiente:
 
@@ -87,7 +87,7 @@ A camada de acesso a dados utiliza os valores padrão abaixo caso nenhuma variá
 
 ---
 
-## 📌 Regras de Negócio Implementadas
+##  Regras de Negócio Implementadas
 
 * **RN01 — Unicidade de e-mail:** restrição `UNIQUE` na tabela `usuario`.
 * **RN02 — Escala de avaliação:** notas inteiras restritas ao intervalo de `1` a `5` via `CHECK`.
@@ -101,7 +101,7 @@ A camada de acesso a dados utiliza os valores padrão abaixo caso nenhuma variá
 
 ---
 
-## 👥 Equipe Netuno (UPE)
+##  Equipe Netuno (UPE)
 
 * Adenilson Gomes
 * Gabriel Leal
