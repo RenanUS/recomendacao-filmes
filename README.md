@@ -16,7 +16,6 @@ Projeto de Banco de Dados (Equipe Netuno — UPE) com modelagem relacional norma
 ### 1. Configurar a base de dados (PostgreSQL 15+)
 No terminal (PowerShell), defina a senha do PostgreSQL, crie a base de dados e execute os scripts SQL na ordem (`01`, `02`, `03`):
 
-```powershell
 $env:PGPASSWORD = "sua_senha"
 psql -U postgres -c "CREATE DATABASE sistema_recomendacao_filmes ENCODING 'UTF8';"
 psql -U postgres -d sistema_recomendacao_filmes -f database\01_estrutura_ddl.sql
