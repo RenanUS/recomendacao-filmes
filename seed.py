@@ -8,16 +8,50 @@ def carregar_mapa_nome(cursor, tabela: str) -> dict[str, int]:
     return {row[1]: row[0] for row in cursor.fetchall()}
 
 
-def inserir_nomes_unicos(cursor, tabela: str, nomes: list[str], extra_cols: str = "", extra_vals: str = "") -> dict[str, int]:
+def inserir_nomes_unicos(
+    cursor,
+    tabela: str,
+    nomes: list[str],
+    extra_cols: str = "",
+    extra_vals: str = "",
+) -> dict[str, int]:
     existentes = carregar_mapa_nome(cursor, tabela)
     for nome in nomes:
         if nome not in existentes:
             if extra_cols:
-                cursor.execute(f"INSERT INTO {tabela} (nome, {extra_cols}) VALUES (%s, {extra_vals});", (nome,))
+                cursor.execute(
+                    f"INSERT INTO {tabela} (nome, {extra_cols}) VALUES (%s, {extra_vals}) RETURNING id;",
+                    (nome,),
+                )
             else:
-                cursor.execute(f"INSERT INTO {tabela} (nome) VALUES (%s);", (nome,))
-            existentes[nome] = cursor.lastrowid
+                cursor.execute(
+                    f"INSERT INTO {tabela} (nome) VALUES (%s) RETURNING id;",
+                    (nome,),
+                )
+            existentes[nome] = cursor.fetchone()[0]
     return existentes
+
+
+def garantir_classificacoes(cursor) -> None:
+    classificacoes_base = [
+        (1, "Livre", 0),
+        (2, "10 anos", 10),
+        (3, "12 anos", 12),
+        (4, "14 anos", 14),
+        (5, "16 anos", 16),
+        (6, "18 anos", 18),
+    ]
+    cursor.executemany(
+        """
+        INSERT INTO classificacao (id, descricao, idade_minima)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (id) DO NOTHING;
+        """,
+        classificacoes_base,
+    )
+    cursor.execute(
+        "SELECT setval(pg_get_serial_sequence('classificacao', 'id'), COALESCE((SELECT MAX(id) FROM classificacao), 1));"
+    )
 
 
 def popular_banco():
@@ -26,6 +60,9 @@ def popular_banco():
     cursor = conn.cursor()
 
     try:
+        # 0. Garante classificações indicativas base caso 03_carga_dados.sql não tenha sido executado antes
+        garantir_classificacoes(cursor)
+
         # 1. Diretores, Premiações, Gêneros e Protagonistas
         diretores_lista = [
             "Christopher Nolan", "Denis Villeneuve", "Bong Joon-ho", "Greta Gerwig",
@@ -68,7 +105,7 @@ def popular_banco():
             ("O Poderoso Chefão", 1972, 175, "Francis Ford Coppola", 5, ["Drama", "Crime"], ["Al Pacino"]),
             ("O Poderoso Chefão II", 1974, 202, "Francis Ford Coppola", 5, ["Drama", "Crime"], ["Al Pacino", "Robert De Niro"]),
             ("Batman: O Cavaleiro das Trevas", 2008, 152, "Christopher Nolan", 4, ["Ação", "Crime", "Drama"], ["Christian Bale", "Heath Ledger"]),
-            ("Pulp Fiction: Tempo de Violência", 1994, 154, "Quentin Tarantino", 6, ["Crime", "Drama"], ["Samuel L. Jackson"] if False else []),
+            ("Pulp Fiction: Tempo de Violência", 1994, 154, "Quentin Tarantino", 6, ["Crime", "Drama"], []),
             ("Clube da Luta", 1999, 139, "David Fincher", 6, ["Drama", "Suspense"], ["Brad Pitt"]),
             ("Forrest Gump: O Contador de Histórias", 1994, 142, "Steven Spielberg", 3, ["Drama", "Romance"], ["Tom Hanks"]),
             ("Matrix", 1999, 136, "Ridley Scott", 4, ["Ficção Científica", "Ação"], ["Keanu Reeves"]),
@@ -160,24 +197,33 @@ def popular_banco():
                 cursor.execute(
                     """
                     INSERT INTO filme (titulo, ano, duracao_min, sinopse, ativo, diretor_id, classificacao_id)
-                    VALUES (%s, %s, %s, %s, TRUE, %s, %s);
+                    VALUES (%s, %s, %s, %s, TRUE, %s, %s)
+                    RETURNING id;
                     """,
                     (titulo, ano, duracao, sinopse, dir_id, class_id),
                 )
-                fid = cursor.lastrowid
+                fid = cursor.fetchone()[0]
                 filmes_existentes[titulo] = fid
 
             for g_nome in gens:
                 gid = generos_map[g_nome]
                 cursor.execute(
-                    "INSERT IGNORE INTO filme_genero (filme_id, genero_id) VALUES (%s, %s);",
+                    """
+                    INSERT INTO filme_genero (filme_id, genero_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT DO NOTHING;
+                    """,
                     (fid, gid),
                 )
 
             for p_nome in prots:
                 pid = protagonistas_map[p_nome]
                 cursor.execute(
-                    "INSERT IGNORE INTO filme_protagonista (filme_id, protagonista_id) VALUES (%s, %s);",
+                    """
+                    INSERT INTO filme_protagonista (filme_id, protagonista_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT DO NOTHING;
+                    """,
                     (fid, pid),
                 )
                 filme_protagonista_pares.append((fid, pid))
@@ -208,8 +254,9 @@ def popular_banco():
 
         cursor.executemany(
             """
-            INSERT IGNORE INTO indicacao (filme_id, premiacao_id, protagonista_id, ano, categoria, venceu)
-            VALUES (%s, %s, %s, %s, %s, %s);
+            INSERT INTO indicacao (filme_id, premiacao_id, protagonista_id, ano, categoria, venceu)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT DO NOTHING;
             """,
             indicacoes_lote,
         )
@@ -237,8 +284,9 @@ def popular_banco():
 
         cursor.executemany(
             """
-            INSERT IGNORE INTO usuario (nome, email, senha_hash, perfil, data_cadastro)
-            VALUES (%s, %s, %s, %s, %s);
+            INSERT INTO usuario (nome, email, senha_hash, perfil, data_cadastro)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (email) DO NOTHING;
             """,
             usuarios_lote,
         )
@@ -265,7 +313,6 @@ def popular_banco():
 
         while len(avaliacoes_lote) < 12000:
             uid = random.choice(todos_usuarios)
-            # 70% de chance de avaliar dentro de um cluster preferido do usuário
             if random.random() < 0.70:
                 cluster_user = clusters[uid % len(clusters)]
                 fid = random.choice(cluster_user)
@@ -281,8 +328,9 @@ def popular_banco():
         for i in range(0, len(avaliacoes_lote), 2000):
             cursor.executemany(
                 """
-                INSERT IGNORE INTO avaliacao (usuario_id, filme_id, nota, data_avaliacao)
-                VALUES (%s, %s, %s, %s);
+                INSERT INTO avaliacao (usuario_id, filme_id, nota, data_avaliacao)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (usuario_id, filme_id) DO NOTHING;
                 """,
                 avaliacoes_lote[i : i + 2000],
             )
@@ -299,7 +347,11 @@ def popular_banco():
                 segue_lote.append((u1, u2, data_seg))
 
         cursor.executemany(
-            "INSERT IGNORE INTO segue (seguidor_id, seguido_id, data_inicio) VALUES (%s, %s, %s);",
+            """
+            INSERT INTO segue (seguidor_id, seguido_id, data_inicio)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (seguidor_id, seguido_id) DO NOTHING;
+            """,
             segue_lote,
         )
 

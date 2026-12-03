@@ -1,6 +1,6 @@
 import html
 
-import mysql.connector
+import psycopg
 import streamlit as st
 
 import db
@@ -78,6 +78,13 @@ st.markdown(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def pg_err_msg(err: psycopg.Error) -> str:
+    """Extrai a mensagem principal do erro do PostgreSQL (ex.: RAISE EXCEPTION)."""
+    if getattr(err, "diag", None) and err.diag.message_primary:
+        return err.diag.message_primary
+    return str(err)
+
+
 def show_df(df, column_config=None):
     """Exibe um DataFrame ocupando toda a largura, compatível com várias versões do Streamlit."""
     kwargs = {"hide_index": True}
@@ -111,8 +118,8 @@ def safe_query(sql: str):
     """Executa uma consulta e mostra um erro amigável caso falhe."""
     try:
         return db.run_query(sql)
-    except mysql.connector.Error as err:
-        st.error(f"Erro ao consultar o banco de dados: {err}")
+    except psycopg.Error as err:
+        st.error(f"Erro ao consultar o banco de dados: {pg_err_msg(err)}")
         return None
 
 
@@ -138,9 +145,11 @@ if "_flash" in st.session_state:
 # ---------------------------------------------------------------------------
 try:
     usuarios_df = db.listar_usuarios()
-except mysql.connector.Error as err:
-    st.error(f"Não foi possível conectar ao banco de dados: {err}")
-    st.info("Verifique se o MySQL está em execução e se a variável de ambiente MYSQL_PASSWORD está definida.")
+except psycopg.Error as err:
+    st.error(f"Não foi possível conectar ao banco de dados: {pg_err_msg(err)}")
+    st.info(
+        "Verifique se o PostgreSQL está em execução (porta 5432) e se a variável de ambiente PGPASSWORD está definida."
+    )
     st.stop()
 
 if usuarios_df.empty:
@@ -259,8 +268,8 @@ with aba_recomendar:
             cfg_rec = {
                 "Média dos Seguidos": st.column_config.NumberColumn(format="%.2f ⭐"),
             }
-    except mysql.connector.Error as err:
-        st.error(f"Erro ao gerar recomendações: {err}")
+    except psycopg.Error as err:
+        st.error(f"Erro ao gerar recomendações: {pg_err_msg(err)}")
         df_rec = None
         cfg_rec = None
 
@@ -280,7 +289,10 @@ with aba_avaliar:
     col1, col2 = st.columns([1, 1], gap="large")
 
     with col1:
-        section("📝 Registrar ou Atualizar Nota", "Se você já avaliou o filme, a nota anterior será substituída (RN02 / RN03).")
+        section(
+            "📝 Registrar ou Atualizar Nota",
+            "Se você já avaliou o filme, a nota anterior será substituída (RN02 / RN03).",
+        )
         if not filmes_map:
             st.info("Não há filmes ativos para avaliar.")
         else:
@@ -298,8 +310,8 @@ with aba_avaliar:
                         db.salvar_avaliacao(usuario_id, filmes_map[filme_escolhido], int(nota))
                         flash("success", "Avaliação salva com sucesso!")
                         st.rerun()
-                    except mysql.connector.Error as err:
-                        st.error(f"Erro ao salvar avaliação: {err}")
+                    except psycopg.Error as err:
+                        st.error(f"Erro ao salvar avaliação: {pg_err_msg(err)}")
 
     with col2:
         section("🗂️ Minhas Avaliações")
@@ -335,12 +347,12 @@ with aba_relatorios:
     section("🏅 Premiações e Indicações")
     sql_indicacoes = """
     SELECT
-      f.titulo AS Filme,
-      p.nome AS Premiação,
-      i.ano AS Ano,
-      i.categoria AS Categoria,
-      COALESCE(pr.nome, '— (Categoria do Filme)') AS Protagonista,
-      IF(i.venceu, 'Venceu', 'Indicado') AS Resultado
+      f.titulo AS "Filme",
+      p.nome AS "Premiação",
+      i.ano AS "Ano",
+      i.categoria AS "Categoria",
+      COALESCE(pr.nome, '— (Categoria do Filme)') AS "Protagonista",
+      CASE WHEN i.venceu THEN 'Venceu' ELSE 'Indicado' END AS "Resultado"
     FROM indicacao i
     INNER JOIN filme f ON f.id = i.filme_id
     INNER JOIN premiacao p ON p.id = i.premiacao_id
@@ -385,7 +397,7 @@ with aba_admin:
             for _, r in classificacoes_df.iterrows()
         }
 
-        generos_ativos_df = generos_df[generos_df["ativo"] == 1]
+        generos_ativos_df = generos_df[generos_df["ativo"].astype(bool)]
         generos_map = {r["nome"]: int(r["id"]) for _, r in generos_ativos_df.iterrows()}
 
         if not classificacoes_map:
@@ -421,8 +433,9 @@ with aba_admin:
                         )
                         flash("success", f"Filme '{titulo}' cadastrado com sucesso (ID: {novo_id})!")
                         st.rerun()
-                    except (ValueError, mysql.connector.Error) as err:
-                        st.error(f"Erro ao cadastrar filme: {err}")
+                    except (ValueError, psycopg.Error) as err:
+                        msg = pg_err_msg(err) if isinstance(err, psycopg.Error) else str(err)
+                        st.error(f"Erro ao cadastrar filme: {msg}")
 
         st.divider()
 
@@ -464,16 +477,16 @@ with aba_admin:
                         db.alterar_status_filme(filme_sel_id, not filme_sel_ativo)
                         flash("success", "Status do filme atualizado!")
                         st.rerun()
-                    except mysql.connector.Error as err:
-                        st.error(f"Erro ao atualizar status: {err.msg}")
+                    except psycopg.Error as err:
+                        st.error(f"Erro ao atualizar status: {pg_err_msg(err)}")
 
                 if bf2.button("🗑️ Excluir (Trigger RN10)", use_container_width=True, key="btn_excluir_filme"):
                     try:
                         db.excluir_filme_fisico(filme_sel_id)
                         flash("success", "Filme sem vínculos excluído fisicamente.")
                         st.rerun()
-                    except mysql.connector.Error as err:
-                        st.error(f"Bloqueado pelo MySQL: {err.msg}")
+                    except psycopg.Error as err:
+                        st.error(f"Bloqueado pelo PostgreSQL: {pg_err_msg(err)}")
 
         with col_generos:
             st.markdown("**🏷️ Gêneros Cadastrados**")
@@ -503,16 +516,16 @@ with aba_admin:
                         db.alterar_status_genero(genero_sel_id, not genero_sel_ativo)
                         flash("success", "Status do gênero atualizado!")
                         st.rerun()
-                    except mysql.connector.Error as err:
-                        st.error(f"Erro ao atualizar status: {err.msg}")
+                    except psycopg.Error as err:
+                        st.error(f"Erro ao atualizar status: {pg_err_msg(err)}")
 
                 if bg2.button("🗑️ Excluir (Trigger RN10)", use_container_width=True, key="btn_excluir_genero"):
                     try:
                         db.excluir_genero_fisico(genero_sel_id)
                         flash("success", "Gênero sem vínculos excluído fisicamente.")
                         st.rerun()
-                    except mysql.connector.Error as err:
-                        st.error(f"Bloqueado pelo MySQL: {err.msg}")
+                    except psycopg.Error as err:
+                        st.error(f"Bloqueado pelo PostgreSQL: {pg_err_msg(err)}")
 
         st.divider()
 
@@ -541,5 +554,5 @@ with aba_admin:
                     db.remover_avaliacao_admin(uid, fid)
                     flash("success", "Avaliação removida com sucesso!")
                     st.rerun()
-                except mysql.connector.Error as err:
-                    st.error(f"Erro ao remover avaliação: {err.msg}")
+                except psycopg.Error as err:
+                    st.error(f"Erro ao remover avaliação: {pg_err_msg(err)}")
