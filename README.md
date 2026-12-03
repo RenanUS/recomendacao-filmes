@@ -22,3 +22,26 @@ psql -U postgres -c "CREATE DATABASE sistema_recomendacao_filmes ENCODING 'UTF8'
 psql -U postgres -d sistema_recomendacao_filmes -f database\01_estrutura_ddl.sql
 psql -U postgres -d sistema_recomendacao_filmes -f database\02_triggers_procedures.sql
 psql -U postgres -d sistema_recomendacao_filmes -f database\03_carga_dados.sql
+
+### 2. Preparar o ambiente Python
+Crie o ambiente virtual, ative-o e instale as dependências:
+
+PowerShell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+### 3. Executar a carga em escala (opcional) e iniciar a aplicação
+Com a variável PGPASSWORD definida na sessão, popule os dados de teste em escala e inicie a interface web:
+
+PowerShell
+$env:PGPASSWORD = "sua_senha"
+python seed.py
+python -m streamlit run app.py
+Variáveis de ambiente suportadas (db.py): PGHOST (padrão 127.0.0.1), PGPORT (padrão 5432), PGUSER (padrão postgres), PGPASSWORD e PGDATABASE (padrão sistema_recomendacao_filmes).
+
+
+### Principais ajustes efetuados
+* **Migração de SGBD e driver:** Atualização das referências de MySQL 8.0+ e `MYSQL_PASSWORD` para PostgreSQL 15+, `psycopg` (v3) e `PGPASSWORD` (incluindo as variáveis opcionais `PGHOST`, `PGPORT`, `PGUSER` e `PGDATABASE`).
+* **Estrutura e regras de negócio:** Inclusão de `requirements.txt`, atualização da descrição dos scripts PL/pgSQL com a regra `RN03` e alinhamento dos nomes dos separadores de `app.py`.
+* **Comandos de execução no Windows:** Correção dos blocos de código Markdown e substituição
