@@ -19,7 +19,6 @@ DROP VIEW IF EXISTS vw_pares_usuarios_semelhantes CASCADE;
 DROP VIEW IF EXISTS vw_filmes_sem_avaliacao CASCADE;
 DROP VIEW IF EXISTS vw_ranking_geral CASCADE;
 
-DROP TABLE IF EXISTS segue CASCADE;
 DROP TABLE IF EXISTS indicacao CASCADE;
 DROP TABLE IF EXISTS avaliacao CASCADE;
 DROP TABLE IF EXISTS filme_protagonista CASCADE;
@@ -208,25 +207,6 @@ CREATE TABLE indicacao (
     UNIQUE NULLS NOT DISTINCT (filme_id, premiacao_id, protagonista_id, ano, categoria)
 );
 
--- ----------------------------------------------------------------------------
--- 12. SEGUE (Doc Inicial Seção 6.4 / RN05: Rede Social)
--- ----------------------------------------------------------------------------
-CREATE TABLE segue (
-  seguidor_id INTEGER NOT NULL,
-  seguido_id INTEGER NOT NULL,
-  data_inicio TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (seguidor_id, seguido_id),
-  CONSTRAINT chk_segue_nao_proprio CHECK (seguidor_id <> seguido_id),
-  CONSTRAINT fk_segue_seguidor
-    FOREIGN KEY (seguidor_id) REFERENCES usuario (id)
-    ON UPDATE CASCADE
-    ON DELETE CASCADE,
-  CONSTRAINT fk_segue_seguido
-    FOREIGN KEY (seguido_id) REFERENCES usuario (id)
-    ON UPDATE CASCADE
-    ON DELETE CASCADE
-);
-
 -- ============================================================================
 -- ÍNDICES B-TREE PARA DESEMPENHO (Requisito Não Funcional - Seção 7)
 -- ============================================================================
@@ -243,7 +223,6 @@ CREATE INDEX idx_avaliacao_usuario_nota ON avaliacao (usuario_id, nota);
 CREATE INDEX idx_avaliacao_data ON avaliacao (data_avaliacao);
 
 CREATE INDEX idx_indicacao_premiacao_ano ON indicacao (premiacao_id, ano);
-CREATE INDEX idx_segue_seguido ON segue (seguido_id);
 
 -- ============================================================================
 -- VIEWS DE RANKING E RELATÓRIOS (RN07 e RN09)
@@ -311,6 +290,6 @@ ORDER BY diferenca_media_notas ASC, filmes_em_comum DESC;
 -- GRANT CONNECT ON DATABASE sistema_recomendacao_filmes TO app_recomendacao, admin_recomendacao;
 -- GRANT USAGE ON SCHEMA public TO app_recomendacao, admin_recomendacao;
 -- GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_recomendacao;
--- GRANT INSERT, UPDATE, DELETE ON usuario, avaliacao, segue TO app_recomendacao;
+-- GRANT INSERT, UPDATE, DELETE ON usuario, avaliacao TO app_recomendacao;
 -- GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO admin_recomendacao;
 -- GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_recomendacao, admin_recomendacao;

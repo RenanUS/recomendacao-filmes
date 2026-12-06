@@ -139,26 +139,6 @@ def recomendar_conteudo(usuario_id: int) -> pd.DataFrame:
     return run_query(sql, (usuario_id, usuario_id))
 
 
-def recomendar_social(usuario_id: int) -> pd.DataFrame:
-    sql = """
-    SELECT
-      f.titulo AS "Filme",
-      f.ano AS "Ano",
-      COUNT(DISTINCT a.usuario_id) AS "Seguidos que Recomendaram",
-      ROUND(AVG(a.nota)::numeric, 2) AS "Média dos Seguidos"
-    FROM segue s
-    INNER JOIN avaliacao a ON a.usuario_id = s.seguido_id AND a.nota >= 4
-    INNER JOIN filme f ON f.id = a.filme_id AND f.ativo = TRUE
-    WHERE s.seguidor_id = %s
-      AND f.id NOT IN (
-        SELECT filme_id FROM avaliacao WHERE usuario_id = %s
-      )
-    GROUP BY f.id, f.titulo, f.ano
-    ORDER BY "Seguidos que Recomendaram" DESC, "Média dos Seguidos" DESC;
-    """
-    return run_query(sql, (usuario_id, usuario_id))
-
-
 def listar_diretores() -> pd.DataFrame:
     return run_query("SELECT id, nome FROM diretor ORDER BY nome;")
 

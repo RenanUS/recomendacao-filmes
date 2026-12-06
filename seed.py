@@ -335,31 +335,11 @@ def popular_banco():
                 avaliacoes_lote[i : i + 2000],
             )
 
-        # 6. Gerar 1.500 conexões na rede social SEGUE (RN05: seguidor_id <> seguido_id)
-        pares_segue: set[tuple[int, int]] = set()
-        segue_lote = []
-        while len(segue_lote) < 1500:
-            u1 = random.choice(todos_usuarios)
-            u2 = random.choice(todos_usuarios)
-            if u1 != u2 and (u1, u2) not in pares_segue:
-                pares_segue.add((u1, u2))
-                data_seg = agora - timedelta(days=random.randint(0, 250))
-                segue_lote.append((u1, u2, data_seg))
-
-        cursor.executemany(
-            """
-            INSERT INTO segue (seguidor_id, seguido_id, data_inicio)
-            VALUES (%s, %s, %s)
-            ON CONFLICT (seguidor_id, seguido_id) DO NOTHING;
-            """,
-            segue_lote,
-        )
-
         conn.commit()
 
         # Resumo final
         print("\nCarga em escala concluída com sucesso!")
-        for tabela in ["usuario", "diretor", "protagonista", "filme", "indicacao", "avaliacao", "segue"]:
+        for tabela in ["usuario", "diretor", "protagonista", "filme", "indicacao", "avaliacao"]:
             cursor.execute(f"SELECT COUNT(*) FROM {tabela};")
             total = cursor.fetchone()[0]
             print(f" - {tabela}: {total} registros")

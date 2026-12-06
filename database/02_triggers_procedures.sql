@@ -107,25 +107,3 @@ BEGIN
   VALUES (p_novo_filme_id, p_genero_id);
 END;
 $$;
-
--- ----------------------------------------------------------------------------
--- RN05: Impede que um usuário siga a si mesmo
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION fn_valida_segue_insert()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-  IF NEW.seguidor_id = NEW.seguido_id THEN
-    RAISE EXCEPTION 'RN05: Um usuário não pode seguir a si mesmo.'
-      USING ERRCODE = 'P0001';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_valida_segue_insert ON segue;
-CREATE TRIGGER trg_valida_segue_insert
-BEFORE INSERT ON segue
-FOR EACH ROW
-EXECUTE FUNCTION fn_valida_segue_insert();

@@ -130,7 +130,7 @@ st.markdown(
     """
     <div class="hero">
         <h1>🎬 Sistema de Recomendação de Filmes</h1>
-        <p>Descubra, avalie e receba sugestões personalizadas com base no seu gosto e na sua rede.</p>
+        <p>Descubra, avalie e receba sugestões personalizadas com base no seu gosto.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -247,7 +247,7 @@ with aba_recomendar:
     section("✨ Sugestões para você")
     estrategia = st.radio(
         "Escolha a estratégia de recomendação:",
-        ["Filtragem Colaborativa", "Baseada em Conteúdo", "Baseada em Rede Social"],
+        ["Filtragem Colaborativa", "Baseada em Conteúdo"],
         horizontal=True,
     )
 
@@ -258,16 +258,10 @@ with aba_recomendar:
             cfg_rec = {
                 "Média entre Semelhantes": st.column_config.NumberColumn(format="%.2f ⭐"),
             }
-        elif estrategia == "Baseada em Conteúdo":
+        else:
             st.info("Sugere filmes não vistos dos mesmos gêneros que você avaliou com nota ≥ 4.")
             df_rec = db.recomendar_conteudo(usuario_id)
             cfg_rec = None
-        else:
-            st.info("Sugere filmes não vistos bem avaliados (≥ 4) pelas pessoas que você segue.")
-            df_rec = db.recomendar_social(usuario_id)
-            cfg_rec = {
-                "Média dos Seguidos": st.column_config.NumberColumn(format="%.2f ⭐"),
-            }
     except psycopg.Error as err:
         st.error(f"Erro ao gerar recomendações: {pg_err_msg(err)}")
         df_rec = None

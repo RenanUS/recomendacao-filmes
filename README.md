@@ -10,11 +10,11 @@ Projeto da disciplina de **Banco de Dados** (**Equipe Netuno — Universidade de
 recomendacao-filmes/
 ├── database/
 │   ├── 01_estrutura_ddl.sql          # Tabelas, PK/FK, CHECK, UNIQUE NULLS NOT DISTINCT, índices B-tree e views
-│   ├── 02_triggers_procedures.sql    # Regras ativas em PL/pgSQL (RN03, RN04, RN05 e RN10)
+│   ├── 02_triggers_procedures.sql    # Regras ativas em PL/pgSQL (RN03, RN04 e RN10)
 │   └── 03_carga_dados.sql            # Carga inicial de validação e ajuste das sequences IDENTITY
 ├── app.py                            # Interface web em Streamlit (Catálogo, Recomendações, Avaliações, Relatórios e Admin)
 ├── db.py                             # Camada de acesso a dados em Python (psycopg v3) com consultas parametrizadas
-├── seed.py                           # Gerador de massa de dados em escala (+12.000 avaliações, 500 usuários e 1.500 conexões)
+├── seed.py                           # Gerador de massa de dados em escala (+12.000 avaliações e 500 usuários)
 ├── requirements.txt                  # Dependências Python (psycopg, streamlit e pandas)
 └── README.md                         # Documentação de arquitetura e execução
 ```
@@ -93,7 +93,6 @@ A camada de acesso a dados utiliza os valores padrão abaixo caso nenhuma variá
 * **RN02 — Escala de avaliação:** notas inteiras restritas ao intervalo de `1` a `5` via `CHECK`.
 * **RN03 — Avaliação única atualizável:** chave primária composta `(usuario_id, filme_id)` com `ON CONFLICT ... DO UPDATE` e trigger `trg_atualiza_data_avaliacao` atualizando `data_avaliacao` automaticamente.
 * **RN04 — Gênero obrigatório:** cadastro transacional de filmes via procedure `sp_cadastrar_filme_com_genero`, exigindo ao menos um gênero ativo.
-* **RN05 — Integridade da rede social:** restrição `CHECK (seguidor_id <> seguido_id)` e trigger `trg_valida_segue_insert` impedindo auto-seguimento, além de PK composta contra duplicidade.
 * **RN06 a RN08 — Recomendações personalizadas:** sugestões apenas de filmes ativos ainda não avaliados pelo usuário, considerando notas $\ge 4$ e mínimo de 3 filmes em comum na filtragem colaborativa.
 * **RN09 — Ranking geral:** view `vw_ranking_geral` exibe apenas filmes ativos com no mínimo 3 avaliações.
 * **RN10 — Inativação lógica e bloqueio de exclusão:** filmes e gêneros com vínculos ou avaliações têm o `DELETE` físico bloqueado por triggers, devendo ser inativados (`ativo = FALSE`).
