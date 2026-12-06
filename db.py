@@ -40,10 +40,10 @@ def listar_catalogo() -> pd.DataFrame:
       c.descricao AS "Classificação",
       STRING_AGG(g.nome, ', ' ORDER BY g.nome) AS "Gêneros"
     FROM filme f
-    LEFT JOIN diretor d ON d.id = f.diretor_id
-    INNER JOIN classificacao c ON c.id = f.classificacao_id
-    LEFT JOIN filme_genero fg ON fg.filme_id = f.id
-    LEFT JOIN genero g ON g.id = fg.genero_id
+    LEFT JOIN diretor d ON d.id_dir = f.id_dir
+    INNER JOIN classificacao c ON c.id_class = f.id_class
+    LEFT JOIN filme_genero fg ON fg.id_filme = f.id
+    LEFT JOIN genero g ON g.id_gen = fg.id_gen
     WHERE f.ativo = TRUE
     GROUP BY f.id, f.titulo, f.ano, f.duracao_min, d.nome, c.descricao
     ORDER BY f.titulo;
@@ -51,16 +51,16 @@ def listar_catalogo() -> pd.DataFrame:
     return run_query(sql)
 
 
-def salvar_avaliacao(usuario_id: int, filme_id: int, nota: int) -> None:
+def salvar_avaliacao(usuario_id: int, filme_id: int, nota: int, comentario: str | None = None) -> None:
     sql = """
-    INSERT INTO avaliacao (usuario_id, filme_id, nota)
-    VALUES (%s, %s, %s)
-    ON CONFLICT (usuario_id, filme_id)
-    DO UPDATE SET nota = EXCLUDED.nota;
+    INSERT INTO avaliacao (id_usuario, id_filme, nota, comentario)
+    VALUES (%s, %s, %s, %s)
+    ON CONFLICT (id_usuario, id_filme)
+    DO UPDATE SET nota = EXCLUDED.nota, comentario = EXCLUDED.comentario;
     """
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            cursor.execute(sql, (usuario_id, filme_id, nota))
+            cursor.execute(sql, (usuario_id, filme_id, nota, comentario))
         conn.commit()
 
 
@@ -69,10 +69,11 @@ def listar_avaliacoes_usuario(usuario_id: int) -> pd.DataFrame:
     SELECT
       f.titulo AS "Filme",
       a.nota AS "Nota",
+      COALESCE(a.comentario, '—') AS "Comentário",
       a.data_avaliacao AS "Última Atualização"
     FROM avaliacao a
-    INNER JOIN filme f ON f.id = a.filme_id
-    WHERE a.usuario_id = %s
+    INNER JOIN filme f ON f.id = a.id_filme
+    WHERE a.id_usuario = %s
     ORDER BY a.data_avaliacao DESC;
     """
     return run_query(sql, (usuario_id,))
@@ -82,32 +83,32 @@ def recomendar_colaborativa(usuario_id: int) -> pd.DataFrame:
     sql = """
     WITH usuarios_semelhantes AS (
       SELECT
-        a2.usuario_id AS semelhante_id,
+        a2.id_usuario AS semelhante_id,
         COUNT(*) AS em_comum
       FROM avaliacao a1
       INNER JOIN avaliacao a2
-        ON a1.filme_id = a2.filme_id
-        AND a1.usuario_id <> a2.usuario_id
-      WHERE a1.usuario_id = %s
-      GROUP BY a2.usuario_id
+        ON a1.id_filme = a2.id_filme
+        AND a1.id_usuario <> a2.id_usuario
+      WHERE a1.id_usuario = %s
+      GROUP BY a2.id_usuario
       HAVING COUNT(*) >= 3
     )
     SELECT
       f.titulo AS "Filme",
       f.ano AS "Ano",
-      COUNT(DISTINCT a.usuario_id) AS "Usuários Semelhantes",
+      COUNT(DISTINCT a.id_usuario) AS "Usuários Semelhantes",
       ROUND(AVG(a.nota)::numeric, 2) AS "Média entre Semelhantes"
     FROM usuarios_semelhantes us
     INNER JOIN avaliacao a
-      ON a.usuario_id = us.semelhante_id
+      ON a.id_usuario = us.semelhante_id
       AND a.nota >= 4
     INNER JOIN filme f
-      ON f.id = a.filme_id
+      ON f.id = a.id_filme
       AND f.ativo = TRUE
     LEFT JOIN avaliacao ja_avaliou
-      ON ja_avaliou.filme_id = f.id
-      AND ja_avaliou.usuario_id = %s
-    WHERE ja_avaliou.filme_id IS NULL
+      ON ja_avaliou.id_filme = f.id
+      AND ja_avaliou.id_usuario = %s
+    WHERE ja_avaliou.id_filme IS NULL
     GROUP BY f.id, f.titulo, f.ano
     ORDER BY "Usuários Semelhantes" DESC, "Média entre Semelhantes" DESC;
     """
@@ -121,17 +122,17 @@ def recomendar_conteudo(usuario_id: int) -> pd.DataFrame:
       f.ano AS "Ano",
       STRING_AGG(DISTINCT g.nome, ', ' ORDER BY g.nome) AS "Gêneros Favoritos"
     FROM filme f
-    INNER JOIN filme_genero fg ON fg.filme_id = f.id
-    INNER JOIN genero g ON g.id = fg.genero_id AND g.ativo = TRUE
+    INNER JOIN filme_genero fg ON fg.id_filme = f.id
+    INNER JOIN genero g ON g.id_gen = fg.id_gen AND g.ativo = TRUE
     WHERE f.ativo = TRUE
-      AND fg.genero_id IN (
-        SELECT DISTINCT fg2.genero_id
+      AND fg.id_gen IN (
+        SELECT DISTINCT fg2.id_gen
         FROM avaliacao a
-        INNER JOIN filme_genero fg2 ON fg2.filme_id = a.filme_id
-        WHERE a.usuario_id = %s AND a.nota >= 4
+        INNER JOIN filme_genero fg2 ON fg2.id_filme = a.id_filme
+        WHERE a.id_usuario = %s AND a.nota >= 4
       )
       AND f.id NOT IN (
-        SELECT filme_id FROM avaliacao WHERE usuario_id = %s
+        SELECT id_filme FROM avaliacao WHERE id_usuario = %s
       )
     GROUP BY f.id, f.titulo, f.ano
     ORDER BY f.ano DESC;
@@ -140,15 +141,15 @@ def recomendar_conteudo(usuario_id: int) -> pd.DataFrame:
 
 
 def listar_diretores() -> pd.DataFrame:
-    return run_query("SELECT id, nome FROM diretor ORDER BY nome;")
+    return run_query("SELECT id_dir AS id, nome FROM diretor ORDER BY nome;")
 
 
 def listar_classificacoes() -> pd.DataFrame:
-    return run_query("SELECT id, descricao, idade_minima FROM classificacao ORDER BY idade_minima;")
+    return run_query("SELECT id_class AS id, descricao, idade_minima FROM classificacao ORDER BY idade_minima;")
 
 
 def listar_todos_generos() -> pd.DataFrame:
-    return run_query("SELECT id, nome, ativo FROM genero ORDER BY nome;")
+    return run_query("SELECT id_gen AS id, nome, ativo FROM genero ORDER BY nome;")
 
 
 def listar_todos_filmes_admin() -> pd.DataFrame:
@@ -162,8 +163,8 @@ def listar_todos_filmes_admin() -> pd.DataFrame:
       CASE WHEN f.ativo THEN 'Ativo' ELSE 'Inativo' END AS "Status",
       f.ativo
     FROM filme f
-    LEFT JOIN diretor d ON d.id = f.diretor_id
-    INNER JOIN classificacao c ON c.id = f.classificacao_id
+    LEFT JOIN diretor d ON d.id_dir = f.id_dir
+    INNER JOIN classificacao c ON c.id_class = f.id_class
     ORDER BY f.id DESC;
     """
     return run_query(sql)
@@ -202,7 +203,7 @@ def cadastrar_filme_sp(
 
             # Vincula gêneros adicionais, se mais de um foi selecionado
             if len(generos_ids) > 1:
-                sql_extra = "INSERT INTO filme_genero (filme_id, genero_id) VALUES (%s, %s);"
+                sql_extra = "INSERT INTO filme_genero (id_filme, id_gen) VALUES (%s, %s);"
                 for gid in generos_ids[1:]:
                     cursor.execute(sql_extra, (novo_filme_id, gid))
 
@@ -227,29 +228,30 @@ def excluir_filme_fisico(filme_id: int) -> None:
 def alterar_status_genero(genero_id: int, ativo: bool) -> None:
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("UPDATE genero SET ativo = %s WHERE id = %s;", (ativo, genero_id))
+            cursor.execute("UPDATE genero SET ativo = %s WHERE id_gen = %s;", (ativo, genero_id))
         conn.commit()
 
 
 def excluir_genero_fisico(genero_id: int) -> None:
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM genero WHERE id = %s;", (genero_id,))
+            cursor.execute("DELETE FROM genero WHERE id_gen = %s;", (genero_id,))
         conn.commit()
 
 
 def listar_todas_avaliacoes_admin() -> pd.DataFrame:
     sql = """
     SELECT
-      a.usuario_id,
-      a.filme_id,
+      a.id_usuario AS usuario_id,
+      a.id_filme AS filme_id,
       u.nome AS "Usuário",
       f.titulo AS "Filme",
       a.nota AS "Nota",
+      COALESCE(a.comentario, '—') AS "Comentário",
       a.data_avaliacao AS "Data"
     FROM avaliacao a
-    INNER JOIN usuario u ON u.id = a.usuario_id
-    INNER JOIN filme f ON f.id = a.filme_id
+    INNER JOIN usuario u ON u.id = a.id_usuario
+    INNER JOIN filme f ON f.id = a.id_filme
     ORDER BY a.data_avaliacao DESC;
     """
     return run_query(sql)
@@ -259,7 +261,7 @@ def remover_avaliacao_admin(usuario_id: int, filme_id: int) -> None:
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM avaliacao WHERE usuario_id = %s AND filme_id = %s;",
+                "DELETE FROM avaliacao WHERE id_usuario = %s AND id_filme = %s;",
                 (usuario_id, filme_id),
             )
         conn.commit()

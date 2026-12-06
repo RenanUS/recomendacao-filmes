@@ -91,7 +91,7 @@ A camada de acesso a dados utiliza os valores padrão abaixo caso nenhuma variá
 
 * **RN01 — Unicidade de e-mail:** restrição `UNIQUE` na tabela `usuario`.
 * **RN02 — Escala de avaliação:** notas inteiras restritas ao intervalo de `1` a `5` via `CHECK`.
-* **RN03 — Avaliação única atualizável:** chave primária composta `(usuario_id, filme_id)` com `ON CONFLICT ... DO UPDATE` e trigger `trg_atualiza_data_avaliacao` atualizando `data_avaliacao` automaticamente.
+* **RN03 — Avaliação única atualizável:** chave primária `id` com unicidade `(id_usuario, id_filme)`, `ON CONFLICT ... DO UPDATE` e trigger `trg_atualiza_data_avaliacao` atualizando `data_avaliacao` automaticamente.
 * **RN04 — Gênero obrigatório:** cadastro transacional de filmes via procedure `sp_cadastrar_filme_com_genero`, exigindo ao menos um gênero ativo.
 * **RN06 a RN08 — Recomendações personalizadas:** sugestões apenas de filmes ativos ainda não avaliados pelo usuário, considerando notas $\ge 4$ e mínimo de 3 filmes em comum na filtragem colaborativa.
 * **RN09 — Ranking geral:** view `vw_ranking_geral` exibe apenas filmes ativos com no mínimo 3 avaliações.

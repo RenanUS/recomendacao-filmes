@@ -210,12 +210,30 @@ aba_catalogo, aba_recomendar, aba_avaliar, aba_relatorios, aba_admin = st.tabs(
 # ---------------------------------------------------------------------------
 with aba_catalogo:
     section("🏆 Ranking Geral", "Considera apenas filmes com no mínimo 3 avaliações (RN09).")
-    ranking_df = safe_query("SELECT * FROM vw_ranking_geral;")
+    ranking_df = safe_query(
+        """
+        SELECT
+          titulo AS "Título",
+          ano AS "Ano",
+          diretor AS "Diretor",
+          classificacao AS "Classificação",
+          total_avaliacoes AS "Avaliações",
+          media_nota AS "Média"
+        FROM vw_ranking_geral;
+        """
+    )
     if ranking_df is not None:
         if ranking_df.empty:
             st.info("Ainda não há filmes com avaliações suficientes para compor o ranking.")
         else:
-            show_df(ranking_df)
+            show_df(
+                ranking_df,
+                {
+                    "Ano": st.column_config.NumberColumn(format="%d"),
+                    "Avaliações": st.column_config.NumberColumn(format="%d"),
+                    "Média": st.column_config.NumberColumn(format="%.2f ⭐"),
+                },
+            )
 
     st.divider()
     section("📚 Catálogo Completo de Filmes Ativos")
@@ -238,7 +256,13 @@ with aba_catalogo:
         if exibicao_df.empty:
             st.info("Nenhum filme corresponde ao filtro informado.")
         else:
-            show_df(exibicao_df.drop(columns=["id"]))
+            show_df(
+                exibicao_df.drop(columns=["id"]),
+                {
+                    "Ano": st.column_config.NumberColumn(format="%d"),
+                    "Duração (min)": st.column_config.NumberColumn(format="%d min"),
+                },
+            )
 
 # ---------------------------------------------------------------------------
 # Recomendações
@@ -256,12 +280,16 @@ with aba_recomendar:
             st.info("Sugere filmes com nota ≥ 4 avaliados por usuários com ≥ 3 filmes em comum (RN06-RN08).")
             df_rec = db.recomendar_colaborativa(usuario_id)
             cfg_rec = {
+                "Ano": st.column_config.NumberColumn(format="%d"),
+                "Usuários Semelhantes": st.column_config.NumberColumn(format="%d"),
                 "Média entre Semelhantes": st.column_config.NumberColumn(format="%.2f ⭐"),
             }
         else:
             st.info("Sugere filmes não vistos dos mesmos gêneros que você avaliou com nota ≥ 4.")
             df_rec = db.recomendar_conteudo(usuario_id)
-            cfg_rec = None
+            cfg_rec = {
+                "Ano": st.column_config.NumberColumn(format="%d"),
+            }
     except psycopg.Error as err:
         st.error(f"Erro ao gerar recomendações: {pg_err_msg(err)}")
         df_rec = None
@@ -298,10 +326,16 @@ with aba_avaliar:
                     value=5,
                     format_func=estrelas,
                 )
+                comentario = st.text_area("Comentário (opcional):", placeholder="O que você achou do filme?")
                 enviado = st.form_submit_button("💾 Salvar Avaliação", type="primary")
                 if enviado:
                     try:
-                        db.salvar_avaliacao(usuario_id, filmes_map[filme_escolhido], int(nota))
+                        db.salvar_avaliacao(
+                            usuario_id,
+                            filmes_map[filme_escolhido],
+                            int(nota),
+                            comentario.strip() or None,
+                        )
                         flash("success", "Avaliação salva com sucesso!")
                         st.rerun()
                     except psycopg.Error as err:
@@ -314,28 +348,60 @@ with aba_avaliar:
         else:
             av_view = minhas_avaliacoes_df.copy()
             av_view["Nota"] = av_view["Nota"].map(estrelas)
-            show_df(av_view)
+            show_df(
+                av_view,
+                {
+                    "Última Atualização": st.column_config.DatetimeColumn(format="DD/MM/YYYY HH:mm"),
+                },
+            )
 
 # ---------------------------------------------------------------------------
 # Relatórios
 # ---------------------------------------------------------------------------
 with aba_relatorios:
     section("🕳️ Filmes sem Nenhuma Avaliação")
-    sem_av_df = safe_query("SELECT * FROM vw_filmes_sem_avaliacao;")
+    sem_av_df = safe_query(
+        """
+        SELECT
+          titulo AS "Título",
+          ano AS "Ano",
+          diretor AS "Diretor",
+          classificacao AS "Classificação"
+        FROM vw_filmes_sem_avaliacao;
+        """
+    )
     if sem_av_df is not None:
         if sem_av_df.empty:
             st.success("Todos os filmes possuem ao menos uma avaliação.")
         else:
-            show_df(sem_av_df)
+            show_df(sem_av_df, {"Ano": st.column_config.NumberColumn(format="%d")})
 
     st.divider()
     section("🤝 Pares de Usuários Semelhantes", "Usuários com gostos parecidos (RN07).")
-    pares_df = safe_query("SELECT * FROM vw_pares_usuarios_semelhantes;")
+    pares_df = safe_query(
+        """
+        SELECT
+          u1.nome AS "Usuário A",
+          u2.nome AS "Usuário B",
+          p.filmes_em_comum AS "Filmes em Comum",
+          p.diferenca_media_notas AS "Diferença Média (Notas)"
+        FROM vw_pares_usuarios_semelhantes p
+        INNER JOIN usuario u1 ON u1.id = p.usuario_a_id
+        INNER JOIN usuario u2 ON u2.id = p.usuario_b_id
+        ORDER BY p.diferenca_media_notas ASC, p.filmes_em_comum DESC;
+        """
+    )
     if pares_df is not None:
         if pares_df.empty:
             st.info("Nenhum par de usuários semelhantes encontrado.")
         else:
-            show_df(pares_df)
+            show_df(
+                pares_df,
+                {
+                    "Filmes em Comum": st.column_config.NumberColumn(format="%d"),
+                    "Diferença Média (Notas)": st.column_config.NumberColumn(format="%.2f"),
+                },
+            )
 
     st.divider()
     section("🏅 Premiações e Indicações")
@@ -345,12 +411,12 @@ with aba_relatorios:
       p.nome AS "Premiação",
       i.ano AS "Ano",
       i.categoria AS "Categoria",
-      COALESCE(pr.nome, '— (Categoria do Filme)') AS "Protagonista",
+      pr.nome AS "Protagonista",
       CASE WHEN i.venceu THEN 'Venceu' ELSE 'Indicado' END AS "Resultado"
     FROM indicacao i
-    INNER JOIN filme f ON f.id = i.filme_id
-    INNER JOIN premiacao p ON p.id = i.premiacao_id
-    LEFT JOIN protagonista pr ON pr.id = i.protagonista_id
+    INNER JOIN filme f ON f.id = i.id_filme
+    INNER JOIN premiacao p ON p.id_pre = i.id_pre
+    INNER JOIN protagonista pr ON pr.id_pro = i.id_pro
     ORDER BY i.ano DESC, p.nome;
     """
     indicacoes_df = safe_query(sql_indicacoes)
@@ -362,7 +428,7 @@ with aba_relatorios:
             indicacoes_df["Resultado"] = indicacoes_df["Resultado"].map(
                 lambda r: "🏆 Venceu" if r == "Venceu" else "🎯 Indicado"
             )
-            show_df(indicacoes_df)
+            show_df(indicacoes_df, {"Ano": st.column_config.NumberColumn(format="%d")})
 
 # ---------------------------------------------------------------------------
 # Administração
@@ -453,7 +519,13 @@ with aba_admin:
                 m1.metric("Ativos", ativos_f)
                 m2.metric("Inativos", total_f - ativos_f)
 
-                show_df(todos_filmes_df.drop(columns=["ativo"]))
+                show_df(
+                    todos_filmes_df.drop(columns=["ativo"]).rename(columns={"id": "ID"}),
+                    {
+                        "ID": st.column_config.NumberColumn(format="%d"),
+                        "Ano": st.column_config.NumberColumn(format="%d"),
+                    },
+                )
 
                 filmes_admin_map = {
                     f"#{r['id']} - {r['Título']} [{r['Status']}]": (int(r["id"]), bool(r["ativo"]))
@@ -489,7 +561,10 @@ with aba_admin:
             else:
                 generos_view_df = generos_df.copy()
                 generos_view_df["Status"] = generos_view_df["ativo"].apply(lambda x: "Ativo" if x else "Inativo")
-                show_df(generos_view_df[["id", "nome", "Status"]].rename(columns={"nome": "Gênero"}))
+                show_df(
+                    generos_view_df[["id", "nome", "Status"]].rename(columns={"id": "ID", "nome": "Gênero"}),
+                    {"ID": st.column_config.NumberColumn(format="%d")},
+                )
 
                 generos_admin_map = {
                     f"#{r['id']} - {r['nome']} [{'Ativo' if r['ativo'] else 'Inativo'}]": (
@@ -532,7 +607,12 @@ with aba_admin:
         else:
             mod_view = todas_av_df.drop(columns=["usuario_id", "filme_id"]).copy()
             mod_view["Nota"] = mod_view["Nota"].map(estrelas)
-            show_df(mod_view)
+            show_df(
+                mod_view,
+                {
+                    "Data": st.column_config.DatetimeColumn(format="DD/MM/YYYY HH:mm"),
+                },
+            )
 
             av_map = {
                 f"{r['Usuário']} -> {r['Filme']} (Nota {r['Nota']})": (

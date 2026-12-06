@@ -33,10 +33,10 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM avaliacao WHERE filme_id = OLD.id)
-     OR EXISTS (SELECT 1 FROM filme_genero WHERE filme_id = OLD.id)
-     OR EXISTS (SELECT 1 FROM filme_protagonista WHERE filme_id = OLD.id)
-     OR EXISTS (SELECT 1 FROM indicacao WHERE filme_id = OLD.id) THEN
+  IF EXISTS (SELECT 1 FROM avaliacao WHERE id_filme = OLD.id)
+     OR EXISTS (SELECT 1 FROM filme_genero WHERE id_filme = OLD.id)
+     OR EXISTS (SELECT 1 FROM filme_protagonista WHERE id_filme = OLD.id)
+     OR EXISTS (SELECT 1 FROM indicacao WHERE id_filme = OLD.id) THEN
     RAISE EXCEPTION 'RN10: Filme possui vínculos ou avaliações e não pode ser excluído. Utilize ativo = FALSE.'
       USING ERRCODE = 'P0001';
   END IF;
@@ -58,7 +58,7 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM filme_genero WHERE genero_id = OLD.id) THEN
+  IF EXISTS (SELECT 1 FROM filme_genero WHERE id_gen = OLD.id_gen) THEN
     RAISE EXCEPTION 'RN10: Gênero possui filmes vinculados e não pode ser excluído. Utilize ativo = FALSE.'
       USING ERRCODE = 'P0001';
   END IF;
@@ -99,11 +99,11 @@ BEGIN
       USING ERRCODE = 'P0001';
   END IF;
 
-  INSERT INTO filme (titulo, ano, duracao_min, sinopse, ativo, diretor_id, classificacao_id)
+  INSERT INTO filme (titulo, ano, duracao_min, sinopse, ativo, id_dir, id_class)
   VALUES (TRIM(p_titulo), p_ano, p_duracao_min, p_sinopse, TRUE, p_diretor_id, p_classificacao_id)
   RETURNING id INTO p_novo_filme_id;
 
-  INSERT INTO filme_genero (filme_id, genero_id)
+  INSERT INTO filme_genero (id_filme, id_gen)
   VALUES (p_novo_filme_id, p_genero_id);
 END;
 $$;

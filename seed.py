@@ -3,8 +3,8 @@ from datetime import datetime, timedelta
 import db
 
 
-def carregar_mapa_nome(cursor, tabela: str) -> dict[str, int]:
-    cursor.execute(f"SELECT id, nome FROM {tabela};")
+def carregar_mapa_nome(cursor, tabela: str, pk_col: str = "id") -> dict[str, int]:
+    cursor.execute(f"SELECT {pk_col}, nome FROM {tabela};")
     return {row[1]: row[0] for row in cursor.fetchall()}
 
 
@@ -12,20 +12,21 @@ def inserir_nomes_unicos(
     cursor,
     tabela: str,
     nomes: list[str],
+    pk_col: str = "id",
     extra_cols: str = "",
     extra_vals: str = "",
 ) -> dict[str, int]:
-    existentes = carregar_mapa_nome(cursor, tabela)
+    existentes = carregar_mapa_nome(cursor, tabela, pk_col)
     for nome in nomes:
         if nome not in existentes:
             if extra_cols:
                 cursor.execute(
-                    f"INSERT INTO {tabela} (nome, {extra_cols}) VALUES (%s, {extra_vals}) RETURNING id;",
+                    f"INSERT INTO {tabela} (nome, {extra_cols}) VALUES (%s, {extra_vals}) RETURNING {pk_col};",
                     (nome,),
                 )
             else:
                 cursor.execute(
-                    f"INSERT INTO {tabela} (nome) VALUES (%s) RETURNING id;",
+                    f"INSERT INTO {tabela} (nome) VALUES (%s) RETURNING {pk_col};",
                     (nome,),
                 )
             existentes[nome] = cursor.fetchone()[0]
@@ -43,14 +44,14 @@ def garantir_classificacoes(cursor) -> None:
     ]
     cursor.executemany(
         """
-        INSERT INTO classificacao (id, descricao, idade_minima)
+        INSERT INTO classificacao (id_class, descricao, idade_minima)
         VALUES (%s, %s, %s)
-        ON CONFLICT (id) DO NOTHING;
+        ON CONFLICT (id_class) DO NOTHING;
         """,
         classificacoes_base,
     )
     cursor.execute(
-        "SELECT setval(pg_get_serial_sequence('classificacao', 'id'), COALESCE((SELECT MAX(id) FROM classificacao), 1));"
+        "SELECT setval(pg_get_serial_sequence('classificacao', 'id_class'), COALESCE((SELECT MAX(id_class) FROM classificacao), 1));"
     )
 
 
@@ -73,20 +74,20 @@ def popular_banco():
             "Kleber Mendonça Filho", "Walter Salles", "Park Chan-wook", "Akira Kurosawa",
             "Céline Sciamma", "Yorgos Lanthimos", "Makoto Shinkai", "George Miller",
         ]
-        diretores_map = inserir_nomes_unicos(cursor, "diretor", diretores_lista)
+        diretores_map = inserir_nomes_unicos(cursor, "diretor", diretores_lista, pk_col="id_dir")
 
         premiacoes_lista = [
             "Oscar", "Globo de Ouro", "Festival de Cannes", "BAFTA",
             "Festival de Veneza", "Critics Choice Awards", "SAG Awards",
         ]
-        premiacoes_map = inserir_nomes_unicos(cursor, "premiacao", premiacoes_lista)
+        premiacoes_map = inserir_nomes_unicos(cursor, "premiacao", premiacoes_lista, pk_col="id_pre")
 
         generos_lista = [
             "Ficção Científica", "Drama", "Suspense", "Ação", "Animação",
             "Comédia", "Crime", "Aventura", "Fantasia", "Terror",
             "Romance", "Guerra", "Mistério", "Biografia", "Musical",
         ]
-        generos_map = inserir_nomes_unicos(cursor, "genero", generos_lista, "ativo", "TRUE")
+        generos_map = inserir_nomes_unicos(cursor, "genero", generos_lista, pk_col="id_gen", extra_cols="ativo", extra_vals="TRUE")
 
         protagonistas_lista = [
             "Cillian Murphy", "Timothée Chalamet", "Song Kang-ho", "Margot Robbie",
@@ -98,7 +99,7 @@ def popular_banco():
             "Tilda Swinton", "Willem Dafoe", "Zendaya", "Rebecca Ferguson",
             "Mads Mikkelsen", "Tony Leung", "Choi Min-sik", "Daniel Kaluuya",
         ]
-        protagonistas_map = inserir_nomes_unicos(cursor, "protagonista", protagonistas_lista)
+        protagonistas_map = inserir_nomes_unicos(cursor, "protagonista", protagonistas_lista, pk_col="id_pro")
 
         # 2. Catálogo ampliado de filmes reais
         filmes_catalogo = [
@@ -196,7 +197,7 @@ def popular_banco():
                 sinopse = f"Sinopse catalogada de {titulo} ({ano})."
                 cursor.execute(
                     """
-                    INSERT INTO filme (titulo, ano, duracao_min, sinopse, ativo, diretor_id, classificacao_id)
+                    INSERT INTO filme (titulo, ano, duracao_min, sinopse, ativo, id_dir, id_class)
                     VALUES (%s, %s, %s, %s, TRUE, %s, %s)
                     RETURNING id;
                     """,
@@ -209,7 +210,7 @@ def popular_banco():
                 gid = generos_map[g_nome]
                 cursor.execute(
                     """
-                    INSERT INTO filme_genero (filme_id, genero_id)
+                    INSERT INTO filme_genero (id_filme, id_gen)
                     VALUES (%s, %s)
                     ON CONFLICT DO NOTHING;
                     """,
@@ -220,7 +221,7 @@ def popular_banco():
                 pid = protagonistas_map[p_nome]
                 cursor.execute(
                     """
-                    INSERT INTO filme_protagonista (filme_id, protagonista_id)
+                    INSERT INTO filme_protagonista (id_filme, id_pro)
                     VALUES (%s, %s)
                     ON CONFLICT DO NOTHING;
                     """,
@@ -228,23 +229,12 @@ def popular_banco():
                 )
                 filme_protagonista_pares.append((fid, pid))
 
-        # 3. Indicações e Premiações (respeitando FK composta filme_protagonista)
-        cursor.execute("SELECT id, ano FROM filme WHERE ativo = TRUE;")
-        filmes_ativos_info = cursor.fetchall()
+        # 3. Indicações e Premiações (respeitando PK composta e FK filme_protagonista)
         prem_ids = list(premiacoes_map.values())
-        categorias_filme = ["Melhor Filme", "Melhor Direção", "Melhor Roteiro Original", "Melhor Fotografia"]
-        categorias_ator = ["Melhor Ator", "Melhor Atriz", "Melhor Atuação Protagonista"]
+        categorias_ator = ["Melhor Ator", "Melhor Atriz", "Melhor Atuação Protagonista", "Melhor Filme"]
 
         indicacoes_lote = []
-        # Indicações gerais de filme (protagonista_id = NULL)
-        for fid, ano_filme in random.sample(filmes_ativos_info, min(55, len(filmes_ativos_info))):
-            pid_prem = random.choice(prem_ids)
-            cat = random.choice(categorias_filme)
-            venceu = random.random() < 0.35
-            indicacoes_lote.append((fid, pid_prem, None, ano_filme + 1, cat, venceu))
-
-        # Indicações vinculadas a protagonistas que atuaram no filme
-        for fid, prot_id in random.sample(filme_protagonista_pares, min(35, len(filme_protagonista_pares))):
+        for fid, prot_id in random.sample(filme_protagonista_pares, min(45, len(filme_protagonista_pares))):
             cursor.execute("SELECT ano FROM filme WHERE id = %s;", (fid,))
             ano_f = cursor.fetchone()[0] or 2020
             pid_prem = random.choice(prem_ids)
@@ -254,7 +244,7 @@ def popular_banco():
 
         cursor.executemany(
             """
-            INSERT INTO indicacao (filme_id, premiacao_id, protagonista_id, ano, categoria, venceu)
+            INSERT INTO indicacao (id_filme, id_pre, id_pro, ano, categoria, venceu)
             VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT DO NOTHING;
             """,
@@ -328,9 +318,9 @@ def popular_banco():
         for i in range(0, len(avaliacoes_lote), 2000):
             cursor.executemany(
                 """
-                INSERT INTO avaliacao (usuario_id, filme_id, nota, data_avaliacao)
+                INSERT INTO avaliacao (id_usuario, id_filme, nota, data_avaliacao)
                 VALUES (%s, %s, %s, %s)
-                ON CONFLICT (usuario_id, filme_id) DO NOTHING;
+                ON CONFLICT (id_usuario, id_filme) DO NOTHING;
                 """,
                 avaliacoes_lote[i : i + 2000],
             )
